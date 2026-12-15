@@ -4,9 +4,11 @@ using Bob1.Modules.Carpool;
 using Bob1.Modules.Club;
 using Bob1.Modules.Identity;
 using Bob1.Modules.Matches;
+using Bob1.Modules.Messaging;
 using Bob1.Modules.Notifications;
 using Bob1.Modules.Participation;
 using Bob1.Modules.Ranking;
+using Bob1.Modules.Training;
 using Bob1.Shared;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -27,7 +29,9 @@ IModule[] modules =
     new CarpoolModule(),
     new NotificationsModule(),
     new ParticipationModule(),
-    new RankingModule()
+    new RankingModule(),
+    new TrainingModule(),
+    new MessagingModule()
 ];
 
 // 2. Cross-cutting services.
@@ -71,6 +75,17 @@ builder.Services
     .AddJwtBearer(o =>
     {
         o.MapInboundClaims = false; // keep "sub" and "role" as-is
+        // SignalR (/hubs/chat): WebSocket clients cannot set the Authorization header, the token comes as ?access_token=.
+        o.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = ctx =>
+            {
+                var token = ctx.Request.Query["access_token"];
+                if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                    ctx.Token = token;
+                return Task.CompletedTask;
+            }
+        };
         o.TokenValidationParameters = new TokenValidationParameters
         {
             ValidIssuer = jwt.Issuer,
@@ -121,5 +136,6 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Databas
 }
 
 app.MapControllers();   // routes are declared on the controllers ([Route("api/v1/...")])
+app.MapMessagingHub();  // SignalR: /hubs/chat (real-time messages)
 
 app.Run();

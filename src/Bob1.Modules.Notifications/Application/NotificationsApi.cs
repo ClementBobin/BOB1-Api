@@ -47,6 +47,17 @@ internal sealed class NotificationsApi(
         return targets.Count;
     }
 
+    public async Task SendPushAsync(IEnumerable<Guid> userIds, string title, string body,
+        IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default)
+    {
+        var ids = userIds.Distinct().ToList();
+        if (ids.Count == 0) return;
+        // Not persisted: only the push payload is built, the content lives in the caller's own data.
+        var transient = Build(title, body, data, clock.GetUtcNow().UtcDateTime, adminVisible: false, expiresAtUtc: null,
+            recurring: false, startup: false, dedupeKey: null);
+        await pusher.SendAsync(transient, ids, ct);
+    }
+
     public async Task NotifyAdminsAsync(string title, string body, IReadOnlyDictionary<string, string>? data = null,
         Guid? exceptUserId = null, CancellationToken ct = default)
     {

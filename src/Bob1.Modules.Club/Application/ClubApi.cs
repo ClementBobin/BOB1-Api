@@ -12,6 +12,17 @@ internal sealed class ClubApi(ClubDbContext db) : IClubApi
         db.Venues.AsNoTracking().Where(v => v.Id == id)
             .Select(v => new VenueInfo(v.Id, v.Name)).SingleOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> GetTeamIdsCoachedByAsync(Guid userId, CancellationToken ct) =>
+        await db.Teams.AsNoTracking().Where(t => t.CoachUserId == userId && t.IsActive).Select(t => t.Id).ToListAsync(ct);
+
+    public async Task<TeamInfo?> GetTeamAsync(Guid id, CancellationToken ct)
+    {
+        var t = await db.Teams.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return null;
+        var venue = t.TrainingVenueId is { } v ? await db.Venues.AsNoTracking().SingleOrDefaultAsync(x => x.Id == v, ct) : null;
+        return new TeamInfo(t.Id, t.Name, t.CoachUserId, t.TrainingVenueId, venue?.Name);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, string>> GetDivisionNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
     {
         var list = ids.Distinct().ToList();

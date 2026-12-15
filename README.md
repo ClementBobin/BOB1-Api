@@ -76,6 +76,8 @@ Club ◄── Identity ◄── Notifications ◄──┐
 | Participation | presence confirmation, volunteer/staff slots, commitments, J-4 reminder job |
 | Notifications | FCM device tokens, in-app notification list, push (Firebase), admin broadcast |
 | Ranking | points ledger, scoring rules, leaderboard, penalties |
+| Training | team trainings over a period (weekdays + start time + location), registration by the player, confirmation by the coach, reminders |
+| Messaging | direct and group chats, link previews, reactions, polls, read state, real-time (SignalR) and push |
 
 Rules: a module exposes only its `*Module` class; everything else is `internal`. What other modules may use lives in `Bob1.Shared/Contracts/<Module>`.
 HTTP endpoints are MVC controllers (`Features/*Controller.cs`, deriving from `ApiControllerBase`). They stay `internal` too:
@@ -100,12 +102,24 @@ Modules never touch each other's tables: they call `Public` interfaces or react 
 `/admin/matches/{id}/slots` + `/admin/slots/{id}` + `/admin/slots/urgent`, `/admin/matches/{id}/participation` (roster),
 `/admin/ranking-rules/{key}`, `/admin/rankings`, `/admin/penalties` (+ `/quick`; there is no penalty category: negative points in a regular category), `/admin/points-history`, `PUT /admin/points/{id}` and `POST /admin/points/{id}/revoke` (manual rows only), `/admin/notifications` (broadcast)
 
+**Training**: `QUERY /trainings` (body: `teamId`, `from`, `to`, `includeCancelled`, `skip`, `take`), `GET /trainings/{id}`, `POST/DELETE /trainings/{id}/register` (the player asks, status `Pending`; withdraw)
+**Training (coach of the team, or admin)**: `POST /staff/trainings/series` (`teamId`, `title`, `venueId?`, `location?`, `firstDate`, `lastDate`, `days`, `startTime`, `durationMinutes`, `capacity?`, `notes?`; sessions are generated), `POST /staff/trainings/series/{id}/cancel`, `QUERY /staff/trainings/sessions`, `QUERY /staff/trainings/pending`, `GET /staff/trainings/sessions/{id}/registrations`, `POST /staff/trainings/registrations/{id}/confirm | decline`, `PUT /staff/trainings/sessions/{id}`, `POST /staff/trainings/sessions/{id}/cancel`
+**Messaging**: `QUERY /conversations`, `GET /conversations/{id}`, `QUERY /contacts`, `POST /conversations/direct | groups | team/{teamId}`, `PUT /conversations/{id}` (rename), `POST /conversations/{id}/members | leave | read`, `DELETE /conversations/{id}/members/{userId}`, `PUT /conversations/{id}/mute`, `QUERY /conversations/{id}/messages` (body: `beforeUtc`, `afterUtc`, `take`), `POST /conversations/{id}/messages | polls`, `PUT/DELETE /messages/{id}`, `PUT/DELETE /messages/{id}/reaction`, `PUT /messages/{id}/votes`, `POST /messages/{id}/close-poll`
+**Real-time**: SignalR hub `/hubs/chat` (JWT as `?access_token=`). Server → client events: `message` (a full message, new or changed: edit, delete, reaction, vote, link preview) and `conversation` (`{ id }`: created, members or title changed: reload it). Everything is written through REST.
+
 Errors are ProblemDetails with a stable `code` (e.g. `slot.full`, `ride.full`, `match.already_started`, `auth.invalid_credentials`).
 
 ## Push notifications (Firebase)
 Set `Firebase:CredentialsPath` to your service-account JSON. Without it, pushes are only logged. With Docker, put the key in `secrets/firebase.json` and start with
 `docker compose -f docker-compose.yml -f docker-compose.firebase.yml up -d` (the base compose file works without it).
 The mobile app registers its FCM token with `POST /me/push-tokens`.
+
+## Training and messaging notes
+- Who can write to whom: a direct chat is only possible between people of the same teams (players, their families, coaches) and admins; groups are created by staff/admins; a team group (`POST /conversations/team/{teamId}`) holds the players and the coach and is re-synced when called again.
+- A chat message never creates an in-app notification: it is pushed (FCM, `type = chat_message`, `conversationId`, `messageId`) unless the conversation is muted. Training events do create notifications (`training_created | updated | cancelled | registration_requested | confirmed | declined | withdrawn | reminder | open | pending`).
+- Link previews are fetched by the server after the message is sent, through a handler that refuses private addresses (SSRF). 
+- SignalR keeps connections in memory: with several API instances add a Redis backplane (`AddStackExchangeRedis`).
+- New migrations: `dotnet ef migrations add Initial -c TrainingDbContext -p src/Bob1.Modules.Training -s src/Bob1.Api -o Infrastructure/Migrations` (same for `MessagingDbContext` / `src/Bob1.Modules.Messaging`).
 
 ## Not done yet (TODO)
 - 2FA (TOTP), password reset by email

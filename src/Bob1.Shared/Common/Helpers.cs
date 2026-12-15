@@ -40,6 +40,18 @@ public static class Dates
         catch (TimeZoneNotFoundException) { return TimeZoneInfo.Utc; }
     });
 
+    /// <summary>A wall-clock date and time in the club's timezone (Europe/Paris) as a UTC instant (DST-aware).</summary>
+    public static DateTime FromClubLocal(DateOnly date, TimeOnly time)
+    {
+        var local = DateTime.SpecifyKind(date.ToDateTime(time), DateTimeKind.Unspecified);
+        if (Paris.Value.IsInvalidTime(local)) local = local.AddHours(1);
+        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeToUtc(local, Paris.Value), DateTimeKind.Utc);
+    }
+
+    /// <summary>The club-local calendar date of a UTC instant.</summary>
+    public static DateOnly ClubDate(DateTime utc) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(ToUtc(utc), Paris.Value));
+
     /// <summary>"13/11 à 18h30" in the club's local time, for notification texts.</summary>
     public static string Label(DateTime utc) =>
         TimeZoneInfo.ConvertTimeFromUtc(ToUtc(utc), Paris.Value).ToString("dd/MM 'à' HH'h'mm");

@@ -32,4 +32,11 @@ public interface INotificationsApi
     /// </summary>
     Task NotifyAdminsAsync(string title, string body, IReadOnlyDictionary<string, string>? data = null,
         Guid? exceptUserId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Push only: no in-app row and nothing in the notification list. For chat messages, which live in the conversation
+    /// itself (the message list is the history), so a message must not also create a notification.
+    /// </summary>
+    Task SendPushAsync(IEnumerable<Guid> userIds, string title, string body,
+        IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default);
 }

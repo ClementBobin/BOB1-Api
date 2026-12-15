@@ -11,6 +11,8 @@
     <Project Path="src/Bob1.Modules.Notifications/Bob1.Modules.Notifications.csproj" />
     <Project Path="src/Bob1.Modules.Participation/Bob1.Modules.Participation.csproj" />
     <Project Path="src/Bob1.Modules.Ranking/Bob1.Modules.Ranking.csproj" />
+    <Project Path="src/Bob1.Modules.Training/Bob1.Modules.Training.csproj" />
+    <Project Path="src/Bob1.Modules.Messaging/Bob1.Modules.Messaging.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Bob1.Tests/Bob1.Tests.csproj" />
