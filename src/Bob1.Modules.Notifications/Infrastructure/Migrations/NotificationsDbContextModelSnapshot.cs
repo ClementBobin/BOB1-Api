@@ -129,10 +129,10 @@ namespace Bob1.Modules.Notifications.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "CreatedAtUtc");
-
                     b.HasIndex("NotificationId", "UserId")
                         .IsUnique();
+
+                    b.HasIndex("UserId", "CreatedAtUtc");
 
                     b.ToTable("user_notifications", (string)null);
                 });
