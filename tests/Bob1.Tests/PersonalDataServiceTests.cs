@@ -3,6 +3,7 @@ using Bob1.Modules.Identity.Application;
 using Bob1.Modules.Identity.Domain;
 using Bob1.Modules.Identity.Infrastructure;
 using Bob1.Shared.Contracts.Privacy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
