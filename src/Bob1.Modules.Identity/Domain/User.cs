@@ -1,7 +1,7 @@
 namespace Bob1.Modules.Identity.Domain;
 
 [Flags]
-internal enum UserRoles { None = 0, Parent = 1, Staff = 2, Admin = 4 }
+public enum UserRoles { None = 0, Parent = 1, Staff = 2, Admin = 4 }
 
 internal static class UserRolesExtensions
 {
