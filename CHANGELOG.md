@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.18.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.17.0...v1.18.0) (2026-12-16)
+
+### ✨ Features
+
+* Fix formatting of dotnet tool install command ([acc5dc3](https://github.com/ClementBobin/BOB1-Api/commit/acc5dc32260d78b6920cc4bcaf5ffd467bc4317e))
+
 ## [1.17.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.16.1...v1.17.0) (2026-12-16)
 
 ### ✨ Features
