@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.19.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.18.1...v1.19.0) (2026-12-16)
+
+### ✨ Features
+
+* add training and messaging migrations ([65a8f94](https://github.com/ClementBobin/BOB1-Api/commit/65a8f946f17847bfb06106be6d81980827e4fb27))
+* add training database model snapshot ([8c75440](https://github.com/ClementBobin/BOB1-Api/commit/8c75440c3438285e99a5fedc1b0957867e4c226c))
+
 ## [1.18.1](https://github.com/ClementBobin/BOB1-Api/compare/v1.18.0...v1.18.1) (2026-12-16)
 
 ### ♻️ Refactoring
