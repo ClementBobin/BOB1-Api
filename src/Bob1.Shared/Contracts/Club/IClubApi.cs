@@ -4,6 +4,10 @@ public interface IClubApi
 {
     Task<DivisionInfo?> GetDivisionAsync(Guid id, CancellationToken ct);
     Task<VenueInfo?> GetVenueAsync(Guid id, CancellationToken ct);
+    /// <summary>A team with its coach and usual training venue (null when the team does not exist).</summary>
+    Task<TeamInfo?> GetTeamAsync(Guid id, CancellationToken ct);
+    /// <summary>Active teams whose coach is this user.</summary>
+    Task<IReadOnlyList<Guid>> GetTeamIdsCoachedByAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, string>> GetDivisionNamesAsync(IEnumerable<Guid> ids, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, string>> GetTeamNamesAsync(IEnumerable<Guid> ids, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, string>> GetVenueNamesAsync(IEnumerable<Guid> ids, CancellationToken ct);
@@ -15,6 +19,7 @@ public sealed record ClubSearchHits(IReadOnlyList<Guid> DivisionIds, IReadOnlyLi
 
 public sealed record DivisionInfo(Guid Id, string Name);
 public sealed record VenueInfo(Guid Id, string Name);
+public sealed record TeamInfo(Guid Id, string Name, Guid? CoachUserId, Guid? TrainingVenueId, string? TrainingVenueName);
 
 /// <summary>Fixed ids used by the Development seed, so other modules' seeds can reference them.</summary>
 public static class ClubSeed

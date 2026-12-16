@@ -26,6 +26,10 @@ internal sealed class FakeNotifications : INotificationsApi
         DateTime? expiresAtUtc = null, bool push = true) =>
         Task.FromResult(0);
 
+    public Task SendPushAsync(IEnumerable<Guid> userIds, string title, string body,
+        IReadOnlyDictionary<string, string>? data = null, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
     public Task NotifyAdminsAsync(string title, string body, IReadOnlyDictionary<string, string>? data = null,
         Guid? exceptUserId = null, CancellationToken ct = default) =>
         Task.CompletedTask;
