@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.18.1](https://github.com/ClementBobin/BOB1-Api/compare/v1.18.0...v1.18.1) (2026-12-16)
+
+### ♻️ Refactoring
+
+* expose user roles publicly ([889806f](https://github.com/ClementBobin/BOB1-Api/commit/889806fdaa22f7814921ddae066257a8d8339e20))
+
 ## [1.18.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.17.0...v1.18.0) (2026-12-16)
 
 ### ✨ Features
