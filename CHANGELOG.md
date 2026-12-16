@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.17.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.16.1...v1.17.0) (2026-12-16)
+
+### ✨ Features
+
+* training (period, location, coach-confirmed registration) and messaging (direct/group chats, link preview, reactions, polls, SignalR, push) ([174339f](https://github.com/ClementBobin/BOB1-Api/commit/174339f9386fc14e9ca6d77e2b4c199396a70191))
+
 ## [1.16.1](https://github.com/ClementBobin/BOB1-Api/compare/v1.16.0...v1.16.1) (2026-11-26)
 
 ### ♻️ Refactoring
