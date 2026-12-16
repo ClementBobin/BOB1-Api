@@ -4,7 +4,7 @@ One ASP.NET Core API, one PostgreSQL database (one set of tables per module), st
 
 ## Run
 ```bash
-dotnet tool install --global dotnet-ef    # once
+dotnet tool install --global dotnet-ef    # once 
 
 # PostgreSQL for development (matches the connection string in appsettings.json)
 docker run -d --name bob1-pg -p 5432:5432 -e POSTGRES_DB=bob1 -e POSTGRES_USER=bob1 -e POSTGRES_PASSWORD=bob1 postgres:17-alpine
