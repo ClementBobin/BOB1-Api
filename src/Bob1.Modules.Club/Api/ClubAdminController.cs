@@ -104,12 +104,27 @@ internal sealed class ClubAdminController(
 
     // ---- Teams ----
 
-    /// <summary>The coach is required and must be an existing account (any role): no free-typed name. Returns the account's name.</summary>
-    private async Task<Result<string>> ResolveCoachAsync(Guid? coachUserId, CancellationToken ct)
+    private sealed record ResolvedCoach(Guid? UserId, string? Name);
+
+    /// <summary>
+    /// In-app team: the coach is required and must be an existing account holding the Staff role (no free-typed name); the name comes from the account.
+    /// Team outside the app: the coach is optional and can be any typed name; no account is linked.
+    /// </summary>
+    private async Task<Result<ResolvedCoach>> ResolveCoachAsync(bool usesApp, Guid? coachUserId, string? coachName, CancellationToken ct)
     {
-        if (coachUserId is not { } id) return Error.Validation("coach.required", "A coach is required: pick someone who already has an account.");
+        if (!usesApp)
+        {
+            var free = coachName?.Trim();
+            if (free is { Length: > 100 }) return Error.Validation("coach.too_long", "The coach's name is limited to 100 characters.");
+            return new ResolvedCoach(null, string.IsNullOrEmpty(free) ? null : free);
+        }
+
+        if (coachUserId is not { } id) return Error.Validation("coach.required", "A coach is required for a team that uses the app: pick a staff member who already has an account.");
         var names = await people.GetUserNamesAsync([id], ct);
-        return names.TryGetValue(id, out var name) ? name : Error.NotFound("coach.not_found", "This coach has no account.");
+        if (!names.TryGetValue(id, out var name)) return Error.NotFound("coach.not_found", "This coach has no account.");
+        var staff = await people.GetUserIdsByRoleAsync("Staff", ct);
+        if (!staff.Contains(id)) return Error.Validation("coach.not_staff", "The coach of a team that uses the app must have the Staff role.");
+        return new ResolvedCoach(id, name);
     }
 
     [HttpPost("teams")]
@@ -118,9 +133,9 @@ internal sealed class ClubAdminController(
         if (Guard.NotBlank(r.Name, "name", 100) is { } err) return err.ToProblem();
         if (!await db.Divisions.AnyAsync(d => d.Id == r.DivisionId, ct))
             return Error.NotFound("division.not_found", "Division not found.").ToProblem();
-        var coach = await ResolveCoachAsync(r.CoachUserId, ct);
+        var coach = await ResolveCoachAsync(r.UsesApp, r.CoachUserId, r.CoachName, ct);
         if (!coach.IsSuccess) return coach.Error.ToProblem();
-        var t = new Team { Name = r.Name.Trim(), DivisionId = r.DivisionId, CoachName = coach.Value, CoachUserId = r.CoachUserId, LogoUrl = r.LogoUrl?.Trim(), IsActive = r.IsActive, TrainingVenueId = r.TrainingVenueId, UsesApp = r.UsesApp };
+        var t = new Team { Name = r.Name.Trim(), DivisionId = r.DivisionId, CoachName = coach.Value.Name, CoachUserId = coach.Value.UserId, LogoUrl = r.LogoUrl?.Trim(), IsActive = r.IsActive, TrainingVenueId = r.TrainingVenueId, UsesApp = r.UsesApp };
         db.Teams.Add(t);
         await db.SaveChangesAsync(ct);
         return Created($"/api/v1/teams/{t.Id}", new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId, t.UsesApp));
@@ -134,13 +149,13 @@ internal sealed class ClubAdminController(
         if (t is null) return Error.NotFound("team.not_found", "Team not found.").ToProblem();
         if (!await db.Divisions.AnyAsync(d => d.Id == r.DivisionId, ct))
             return Error.NotFound("division.not_found", "Division not found.").ToProblem();
-        var coach = await ResolveCoachAsync(r.CoachUserId, ct);
+        var coach = await ResolveCoachAsync(r.UsesApp, r.CoachUserId, r.CoachName, ct);
         if (!coach.IsSuccess) return coach.Error.ToProblem();
         var (oldCoach, oldVenue, wasActive) = (t.CoachUserId, t.TrainingVenueId, t.IsActive);
         t.Name = r.Name.Trim();
         t.DivisionId = r.DivisionId;
-        t.CoachName = coach.Value;
-        t.CoachUserId = r.CoachUserId;
+        t.CoachName = coach.Value.Name;
+        t.CoachUserId = coach.Value.UserId;
         t.UsesApp = r.UsesApp;
         t.LogoUrl = r.LogoUrl?.Trim();
         t.IsActive = r.IsActive;

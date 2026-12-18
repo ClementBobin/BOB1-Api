@@ -15,14 +15,14 @@ internal sealed class Team
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public Guid DivisionId { get; set; }
-    /// <summary>The coach's name, copied from the account (the coach is always an existing user).</summary>
+    /// <summary>The coach's name: copied from the account for a team that uses the app, a free typed name (or empty) otherwise.</summary>
     public string? CoachName { get; set; }
-    /// <summary>The coach: an existing account, any role. Required when a team is created or edited.</summary>
+    /// <summary>The coach's account: required (Staff role) when the team uses the app, null for a team outside the app.</summary>
     public Guid? CoachUserId { get; set; }
     public string? LogoUrl { get; set; }
     public bool IsActive { get; set; } = true;
     public Guid? TrainingVenueId { get; set; }  // Foreign key to Venue
-    /// <summary>False: the team's people do not use the app (no chat group for it).</summary>
+    /// <summary>False: the team's people do not use the app (no chat group for it, and its coach can be a free name).</summary>
     public bool UsesApp { get; set; } = true;
 }
 

@@ -13,8 +13,11 @@ internal sealed record TeamQuery(string? Search, Guid? DivisionId, bool? IsActiv
 internal sealed record VenueQuery(string? Search, int? Skip, int? Take);
 
 internal sealed record DivisionRequest(string Name, string Category, string Gender, bool IsActive);
-/// <summary>CoachUserId is required (an existing account); the coach's name is taken from it. UsesApp defaults to true.</summary>
-internal sealed record TeamRequest(string Name, Guid DivisionId, Guid? CoachUserId, string? LogoUrl, bool IsActive, Guid? TrainingVenueId, bool UsesApp = true);
+/// <summary>
+/// UsesApp defaults to true. In-app team: CoachUserId is required (an existing account with the Staff role) and the coach's name is taken from it.
+/// Team outside the app: the coach is optional and free: CoachName is a typed name, CoachUserId is ignored.
+/// </summary>
+internal sealed record TeamRequest(string Name, Guid DivisionId, Guid? CoachUserId, string? LogoUrl, bool IsActive, Guid? TrainingVenueId, bool UsesApp = true, string? CoachName = null);
 internal sealed record VenueRequest(string Name, string? Address, string? City, string? PostalCode);
 
 /// <summary>Read access to reference data (any authenticated user).</summary>
