@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.20.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.19.0...v1.20.0) (2026-12-18)
+
+### ✨ Features
+
+* Add support for message attachments and improve notification handling ([b939eef](https://github.com/ClementBobin/BOB1-Api/commit/b939eefd0958ddba22a7009e6ef311885bcb7e2d))
+
 ## [1.19.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.18.1...v1.19.0) (2026-12-16)
 
 ### ✨ Features
