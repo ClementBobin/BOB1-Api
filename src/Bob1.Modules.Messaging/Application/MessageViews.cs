@@ -4,18 +4,24 @@ namespace Bob1.Modules.Messaging.Application;
 
 internal sealed record ReactionDto(string Emoji, IReadOnlyList<Guid> UserIds);
 internal sealed record LinkPreviewDto(string Url, string? Title, string? Description, string? ImageUrl, string? SiteName);
-internal sealed record PollOptionDto(Guid Id, string Text, IReadOnlyList<Guid> VoterIds);
-internal sealed record PollDto(string Question, bool AllowMultiple, DateTime? ClosesAtUtc, bool IsClosed, IReadOnlyList<PollOptionDto> Options);
+/// <summary>VoterIds is empty for an anonymous poll: only the count is known.</summary>
+internal sealed record PollOptionDto(Guid Id, string Text, int VoteCount, IReadOnlyList<Guid> VoterIds);
+
+/// <summary>MyOptionIds is the viewer's own answer (empty in a broadcast: each recipient gets their own copy).</summary>
+internal sealed record PollDto(string Question, bool AllowMultiple, bool IsAnonymous, DateTime? ClosesAtUtc, bool IsClosed, int TotalVoters,
+    IReadOnlyList<PollOptionDto> Options, IReadOnlyList<Guid> MyOptionIds);
 internal sealed record ReplyDto(Guid Id, Guid SenderUserId, string? Body, bool IsDeleted);
+/// <summary>Open a picture or video at /api/v1/media/{MediaId}.</summary>
+internal sealed record AttachmentDto(Guid MediaId, string Kind, string ContentType, string FileName, long SizeBytes);
 
 /// <summary>
-/// The same payload goes to everybody (REST and real-time): reactions and votes carry the user ids, so a client derives
-/// "my reaction / my vote" itself and one broadcast serves the whole conversation.
+/// One payload serves the whole conversation (reactions carry the user ids); only a poll differs per viewer (their own
+/// answer), and an anonymous poll never carries who voted.
 /// </summary>
 internal sealed record MessageDto(
-    Guid Id, Guid ConversationId, Guid SenderUserId, string SenderName, string Kind, string? Body, Guid? ReplyToId, ReplyDto? ReplyTo,
-    DateTime CreatedAtUtc, DateTime? EditedAtUtc, bool IsDeleted, LinkPreviewDto? Preview,
-    IReadOnlyList<ReactionDto> Reactions, PollDto? Poll);
+    Guid Id, Guid ConversationId, Guid SenderUserId, string SenderName, Guid? SenderAvatarMediaId, string Kind, string? Body, Guid? ReplyToId, ReplyDto? ReplyTo,
+    DateTime CreatedAtUtc, DateTime? EditedAtUtc, bool IsDeleted, bool IsForwarded, LinkPreviewDto? Preview,
+    IReadOnlyList<AttachmentDto> Attachments, IReadOnlyList<ReactionDto> Reactions, PollDto? Poll);
 
 internal sealed class MessageViews(MessagingDbContext db, IIdentityApi identity, TimeProvider clock)
 {
@@ -24,14 +30,16 @@ internal sealed class MessageViews(MessagingDbContext db, IIdentityApi identity,
         MessageQuery(db.Messages).SingleOrDefaultAsync(m => m.Id == id, ct);
 
     public static IQueryable<Message> MessageQuery(IQueryable<Message> q) =>
-        q.Include(m => m.Reactions).Include(m => m.Preview).Include(m => m.Poll).ThenInclude(p => p!.Options)
+        q.Include(m => m.Reactions).Include(m => m.Attachments).Include(m => m.Preview).Include(m => m.Poll).ThenInclude(p => p!.Options)
             .Include(m => m.Poll).ThenInclude(p => p!.Votes).AsSplitQuery();
 
-    public async Task<IReadOnlyList<MessageDto>> ToDtosAsync(IReadOnlyCollection<Message> messages, CancellationToken ct)
+    public async Task<IReadOnlyList<MessageDto>> ToDtosAsync(IReadOnlyCollection<Message> messages, Guid? viewerId, CancellationToken ct)
     {
         if (messages.Count == 0) return [];
         var now = clock.GetUtcNow().UtcDateTime;
-        var names = await identity.GetUserNamesAsync(messages.Select(m => m.SenderUserId), ct);
+        var senders = messages.Select(m => m.SenderUserId).Distinct().ToList();
+        var names = await identity.GetUserNamesAsync(senders, ct);
+        var avatars = await identity.GetAvatarMediaIdsAsync(senders, ct);
 
         var replyIds = messages.Where(m => m.ReplyToId is not null).Select(m => m.ReplyToId!.Value).Distinct().ToList();
         var replies = replyIds.Count == 0
@@ -40,18 +48,23 @@ internal sealed class MessageViews(MessagingDbContext db, IIdentityApi identity,
                 .Select(m => new ReplyDto(m.Id, m.SenderUserId, m.Body, m.DeletedAtUtc != null)).ToDictionaryAsync(r => r.Id, ct);
 
         return messages.Select(m => new MessageDto(
-            m.Id, m.ConversationId, m.SenderUserId, names.GetValueOrDefault(m.SenderUserId, "?"), m.Kind.ToString(), m.Body,
+            m.Id, m.ConversationId, m.SenderUserId, names.GetValueOrDefault(m.SenderUserId, "?"),
+            avatars.TryGetValue(m.SenderUserId, out var avatar) ? avatar : null, m.Kind.ToString(), m.Body,
             m.ReplyToId, m.ReplyToId is { } r ? replies.GetValueOrDefault(r) : null,
-            m.CreatedAtUtc, m.EditedAtUtc, m.IsDeleted,
+            m.CreatedAtUtc, m.EditedAtUtc, m.IsDeleted, m.IsForwarded,
             m.Preview is { } p ? new LinkPreviewDto(p.Url, p.Title, p.Description, p.ImageUrl, p.SiteName) : null,
+            m.Attachments.OrderBy(a => a.Position).Select(a => new AttachmentDto(a.MediaId, a.Kind, a.ContentType, a.FileName, a.SizeBytes)).ToList(),
             m.Reactions.GroupBy(x => x.Emoji).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
                 .Select(g => new ReactionDto(g.Key, g.Select(x => x.UserId).ToList())).ToList(),
             m.Poll is { } poll && !m.IsDeleted
-                ? new PollDto(poll.Question, poll.AllowMultiple, poll.ClosesAtUtc, !poll.IsOpen(now),
+                ? new PollDto(poll.Question, poll.AllowMultiple, poll.IsAnonymous, poll.ClosesAtUtc, !poll.IsOpen(now),
+                    poll.Votes.Select(v => v.UserId).Distinct().Count(),
                     poll.Options.OrderBy(o => o.Position)
-                        .Select(o => new PollOptionDto(o.Id, o.Text, poll.Votes.Where(v => v.OptionId == o.Id).Select(v => v.UserId).ToList())).ToList())
+                        .Select(o => new PollOptionDto(o.Id, o.Text, poll.Votes.Count(v => v.OptionId == o.Id),
+                            poll.IsAnonymous ? [] : poll.Votes.Where(v => v.OptionId == o.Id).Select(v => v.UserId).ToList())).ToList(),
+                    viewerId is { } me ? poll.Votes.Where(v => v.UserId == me).Select(v => v.OptionId).ToList() : [])
                 : null)).ToList();
     }
 
-    public async Task<MessageDto> ToDtoAsync(Message message, CancellationToken ct) => (await ToDtosAsync([message], ct))[0];
+    public async Task<MessageDto> ToDtoAsync(Message message, Guid? viewerId, CancellationToken ct) => (await ToDtosAsync([message], viewerId, ct))[0];
 }

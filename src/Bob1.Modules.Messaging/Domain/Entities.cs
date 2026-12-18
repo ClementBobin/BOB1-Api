@@ -14,6 +14,8 @@ internal sealed class Conversation
     public Guid? TeamId { get; private set; }
     /// <summary>"smallerId:biggerId" for a direct chat: unique, so two people only ever have one.</summary>
     public string? DirectKey { get; private set; }
+    /// <summary>The group's picture (a file of the Media module); null = the app shows an icon. Groups only.</summary>
+    public Guid? PictureMediaId { get; private set; }
     public Guid CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? LastMessageAtUtc { get; private set; }
@@ -44,6 +46,13 @@ internal sealed class Conversation
 
     public Participant? Active(Guid userId) => _participants.SingleOrDefault(p => p.UserId == userId && p.LeftAtUtc is null);
     public IEnumerable<Guid> ActiveUserIds => _participants.Where(p => p.LeftAtUtc is null).Select(p => p.UserId);
+
+    public Result SetPicture(Guid? mediaId)
+    {
+        if (Kind != ConversationKind.Group) return MessagingErrors.NotAGroup;
+        PictureMediaId = mediaId;
+        return Result.Success();
+    }
 
     public Result Rename(string title)
     {
@@ -103,9 +112,13 @@ internal sealed class Participant
     public void SetMuted(bool muted) => IsMuted = muted;
 }
 
+/// <summary>What a message carries once uploaded (the file itself lives in the Media module).</summary>
+internal sealed record AttachmentInfo(Guid MediaId, string Kind, string ContentType, string FileName, long SizeBytes);
+
 internal sealed class Message
 {
     private readonly List<MessageReaction> _reactions = [];
+    private readonly List<MessageAttachment> _attachments = [];
 
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid ConversationId { get; private set; }
@@ -116,8 +129,11 @@ internal sealed class Message
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? EditedAtUtc { get; private set; }
     public DateTime? DeletedAtUtc { get; private set; }
+    /// <summary>A copy of a message sent on by somebody else (shown as "forwarded"; the original author is not named).</summary>
+    public bool IsForwarded { get; private set; }
 
     public IReadOnlyCollection<MessageReaction> Reactions => _reactions;
+    public IReadOnlyCollection<MessageAttachment> Attachments => _attachments;
     public LinkPreview? Preview { get; private set; }
     public Poll? Poll { get; private set; }
 
@@ -125,13 +141,40 @@ internal sealed class Message
 
     private Message() { }
 
-    public static Message Text(Guid conversationId, Guid sender, string body, Guid? replyTo, DateTime now) =>
-        new() { ConversationId = conversationId, SenderUserId = sender, Kind = MessageKind.Text, Body = body, ReplyToId = replyTo, CreatedAtUtc = now };
+    /// <summary>A text message: words, pictures, GIFs, videos, files, or any mix (a body or at least one attachment).</summary>
+    public static Message Text(Guid conversationId, Guid sender, string? body, Guid? replyTo, DateTime now, IEnumerable<AttachmentInfo>? attachments = null, bool forwarded = false)
+    {
+        var m = new Message
+        {
+            ConversationId = conversationId, SenderUserId = sender, Kind = MessageKind.Text,
+            Body = string.IsNullOrWhiteSpace(body) ? null : body, ReplyToId = replyTo, CreatedAtUtc = now, IsForwarded = forwarded
+        };
+        var position = 0;
+        foreach (var a in attachments ?? []) m._attachments.Add(MessageAttachment.Create(m.Id, a, position++));
+        return m;
+    }
 
-    public static Message CreatePoll(Guid conversationId, Guid sender, string question, IEnumerable<string> options, bool multiple, DateTime? closesAt, DateTime now)
+    /// <summary>The short text of the conversation list and of the push: the words, or what was sent.</summary>
+    public string PreviewText()
+    {
+        if (Kind == MessageKind.Poll) return "📊 " + Body;
+        if (!string.IsNullOrWhiteSpace(Body)) return Body;
+        if (_attachments.Count == 0) return "";
+        if (_attachments.Count > 1) return $"📎 {_attachments.Count} pièces jointes";
+        var a = _attachments[0];
+        return a.Kind switch
+        {
+            "Image" when a.ContentType == "image/gif" => "GIF",
+            "Image" => "📷 Photo",
+            "Video" => "🎥 Vidéo",
+            _ => "📎 " + a.FileName
+        };
+    }
+
+    public static Message CreatePoll(Guid conversationId, Guid sender, string question, IEnumerable<string> options, bool multiple, bool anonymous, DateTime? closesAt, DateTime now)
     {
         var m = new Message { ConversationId = conversationId, SenderUserId = sender, Kind = MessageKind.Poll, Body = question, CreatedAtUtc = now };
-        m.Poll = Poll.Create(m.Id, question, options, multiple, closesAt);
+        m.Poll = Poll.Create(m.Id, question, options, multiple, anonymous, closesAt);
         return m;
     }
 
@@ -151,6 +194,7 @@ internal sealed class Message
         Body = null;
         Preview = null;
         _reactions.Clear();
+        _attachments.Clear();
     }
 
     public void SetPreview(LinkPreview preview) => Preview = preview;
@@ -167,6 +211,24 @@ internal sealed class Message
     }
 
     public void RemoveReaction(Guid userId) => _reactions.RemoveAll(r => r.UserId == userId);
+}
+
+internal sealed class MessageAttachment
+{
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public Guid MessageId { get; private set; }
+    public Guid MediaId { get; private set; }
+    /// <summary>"Image" (GIFs included), "Video" or "File".</summary>
+    public string Kind { get; private set; } = default!;
+    public string ContentType { get; private set; } = default!;
+    public string FileName { get; private set; } = default!;
+    public long SizeBytes { get; private set; }
+    public int Position { get; private set; }
+
+    private MessageAttachment() { }
+
+    public static MessageAttachment Create(Guid messageId, AttachmentInfo a, int position) =>
+        new() { MessageId = messageId, MediaId = a.MediaId, Kind = a.Kind, ContentType = a.ContentType, FileName = a.FileName, SizeBytes = a.SizeBytes, Position = position };
 }
 
 internal sealed class MessageReaction
@@ -209,6 +271,8 @@ internal sealed class Poll
     public Guid MessageId { get; private set; }
     public string Question { get; private set; } = default!;
     public bool AllowMultiple { get; private set; }
+    /// <summary>Anonymous: the API never tells who voted what (only counts, and each person's own answer). The votes are still stored, one per person.</summary>
+    public bool IsAnonymous { get; private set; }
     public DateTime? ClosesAtUtc { get; private set; }
     public bool IsClosed { get; private set; }
 
@@ -217,9 +281,9 @@ internal sealed class Poll
 
     private Poll() { }
 
-    public static Poll Create(Guid messageId, string question, IEnumerable<string> options, bool multiple, DateTime? closesAt)
+    public static Poll Create(Guid messageId, string question, IEnumerable<string> options, bool multiple, bool anonymous, DateTime? closesAt)
     {
-        var p = new Poll { MessageId = messageId, Question = question, AllowMultiple = multiple, ClosesAtUtc = closesAt };
+        var p = new Poll { MessageId = messageId, Question = question, AllowMultiple = multiple, IsAnonymous = anonymous, ClosesAtUtc = closesAt };
         var position = 0;
         foreach (var text in options) p._options.Add(PollOption.Create(messageId, text, position++));
         return p;

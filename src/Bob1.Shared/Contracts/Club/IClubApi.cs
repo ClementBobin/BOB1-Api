@@ -19,7 +19,7 @@ public sealed record ClubSearchHits(IReadOnlyList<Guid> DivisionIds, IReadOnlyLi
 
 public sealed record DivisionInfo(Guid Id, string Name);
 public sealed record VenueInfo(Guid Id, string Name);
-public sealed record TeamInfo(Guid Id, string Name, Guid? CoachUserId, Guid? TrainingVenueId, string? TrainingVenueName);
+public sealed record TeamInfo(Guid Id, string Name, Guid? CoachUserId, Guid? TrainingVenueId, string? TrainingVenueName, bool UsesApp);
 
 /// <summary>Fixed ids used by the Development seed, so other modules' seeds can reference them.</summary>
 public static class ClubSeed

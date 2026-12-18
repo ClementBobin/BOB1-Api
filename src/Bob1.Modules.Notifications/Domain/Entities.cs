@@ -64,6 +64,12 @@ internal sealed class Notification
         Startup = startup;
     }
 
+    /// <summary>
+    /// A notification leaves the inbox once it has been seen, except one that has an expiry date and does not recur:
+    /// that one stays until it has been seen AND its expiry date has passed.
+    /// </summary>
+    public bool CanLeaveInboxOnceRead(DateTime nowUtc) => Recurring || ExpiresAtUtc is null || ExpiresAtUtc <= nowUtc;
+
     /// <summary>True when a recurring notification is due again: it has not expired and the interval has elapsed.</summary>
     public bool IsDueForResend(DateTime nowUtc) =>
         Recurring && RecurrenceHours is > 0 && ExpiresAtUtc is { } end && end > nowUtc
@@ -79,6 +85,11 @@ internal sealed class UserNotification
     /// <summary>When this user received it (a de-duplicated reminder can reach new users later).</summary>
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? ReadAtUtc { get; private set; }
+    /// <summary>
+    /// Out of the user's inbox. The row stays (read statistics, and the de-duplication of reminders: a removed notice is not sent
+    /// again); a recurring notification brings it back when it is re-sent.
+    /// </summary>
+    public DateTime? RemovedAtUtc { get; private set; }
 
     private UserNotification() { }
 
@@ -86,4 +97,5 @@ internal sealed class UserNotification
         new() { NotificationId = notificationId, UserId = userId, CreatedAtUtc = nowUtc };
 
     public void MarkRead(DateTime nowUtc) => ReadAtUtc ??= nowUtc;
+    public void Remove(DateTime nowUtc) => RemovedAtUtc ??= nowUtc;
 }

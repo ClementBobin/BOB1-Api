@@ -15,6 +15,7 @@
     <ProjectReference Include="..\Bob1.Modules.Participation\Bob1.Modules.Participation.csproj" />
     <ProjectReference Include="..\Bob1.Modules.Notifications\Bob1.Modules.Notifications.csproj" />
     <ProjectReference Include="..\Bob1.Modules.Ranking\Bob1.Modules.Ranking.csproj" />
+    <ProjectReference Include="..\Bob1.Modules.Media\Bob1.Modules.Media.csproj" />
     <ProjectReference Include="..\Bob1.Modules.Training\Bob1.Modules.Training.csproj" />
     <ProjectReference Include="..\Bob1.Modules.Messaging\Bob1.Modules.Messaging.csproj" />
   </ItemGroup>

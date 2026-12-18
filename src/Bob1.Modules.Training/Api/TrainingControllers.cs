@@ -58,6 +58,14 @@ internal sealed class TrainingController(
         return Ok(new PagedResult<TrainingDto>(total, page.Select(s => s.ToDto(names.GetValueOrDefault(s.TeamId), user.UserId)).ToList()));
     }
 
+    /// <summary>Do I coach a team? The app shows the coach screen only to coaches (and admins).</summary>
+    [HttpGet("coaching")]
+    public async Task<IActionResult> Coaching(CancellationToken ct)
+    {
+        var teams = await club.GetTeamIdsCoachedByAsync(user.UserId, ct);
+        return Ok(new { isCoach = teams.Count > 0 || user.IsInRole(Policies.Admin), teamIds = teams });
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
@@ -83,9 +91,9 @@ internal sealed class TrainingController(
     }
 }
 
-/// <summary>The coach's side (Staff who coach the team, or an admin): create the period, confirm or refuse registrations.</summary>
+/// <summary>The coach's side (whoever coaches the team, any role, or an admin): create the period, confirm or refuse registrations.</summary>
 [Route(ApiRoutes.V1 + "/staff/trainings")]
-[Authorize(Roles = "Staff,Admin")]
+[Authorize]   // the coach of a team can be anyone: each action checks the team's coach (or an admin)
 [Tags("Training (coach)")]
 internal sealed class TrainingCoachController(
     TrainingDbContext db, TrainingService service, IIdentityApi identity, IClubApi club, ICurrentUser user, TimeProvider clock) : ApiControllerBase

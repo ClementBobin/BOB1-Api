@@ -24,7 +24,7 @@ internal sealed class TrainingService(
         if (user.IsInRole(Policies.Admin)) return Result.Success();
         var team = await club.GetTeamAsync(teamId, ct);
         if (team is null) return TrainingErrors.TeamNotFound;
-        return team.CoachUserId == user.UserId && user.IsInRole(Policies.Staff) ? Result.Success() : TrainingErrors.NotCoach;
+        return team.CoachUserId == user.UserId ? Result.Success() : TrainingErrors.NotCoach;
     }
 
     public async Task<Result<SeriesCreated>> CreateSeriesAsync(SeriesRequest r, CancellationToken ct)

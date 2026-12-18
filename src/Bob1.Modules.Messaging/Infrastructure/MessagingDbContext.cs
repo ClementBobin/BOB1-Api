@@ -6,6 +6,7 @@ internal sealed class MessagingDbContext(DbContextOptions<MessagingDbContext> op
     public DbSet<Participant> Participants => Set<Participant>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<MessageReaction> Reactions => Set<MessageReaction>();
+    public DbSet<MessageAttachment> Attachments => Set<MessageAttachment>();
     public DbSet<LinkPreview> LinkPreviews => Set<LinkPreview>();
     public DbSet<Poll> Polls => Set<Poll>();
     public DbSet<PollOption> PollOptions => Set<PollOption>();
@@ -46,9 +47,22 @@ internal sealed class MessagingDbContext(DbContextOptions<MessagingDbContext> op
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Reactions).WithOne().HasForeignKey(x => x.MessageId).OnDelete(DeleteBehavior.Cascade);
             e.Navigation(x => x.Reactions).UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.HasMany(x => x.Attachments).WithOne().HasForeignKey(a => a.MessageId).OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(x => x.Attachments).UsePropertyAccessMode(PropertyAccessMode.Field);
             e.HasOne(x => x.Preview).WithOne().HasForeignKey<LinkPreview>(x => x.MessageId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Poll).WithOne().HasForeignKey<Poll>(x => x.MessageId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.ConversationId, x.CreatedAtUtc });
+        });
+
+        b.Entity<MessageAttachment>(e =>
+        {
+            e.ToTable("message_attachments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.HasIndex(x => x.MessageId);
         });
 
         b.Entity<MessageReaction>(e =>

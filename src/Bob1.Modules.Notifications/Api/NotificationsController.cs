@@ -46,7 +46,7 @@ internal sealed class NotificationsController(NotificationsDbContext db, ICurren
     private IQueryable<NotificationDto> Inbox() =>
         from u in db.UserNotifications.AsNoTracking()
         join n in db.Notifications.AsNoTracking() on u.NotificationId equals n.Id
-        where u.UserId == user.UserId
+        where u.UserId == user.UserId && u.RemovedAtUtc == null
         orderby u.CreatedAtUtc descending
         select new NotificationDto(u.Id, n.Title, n.Body, n.DataJson, u.CreatedAtUtc, u.ReadAtUtc != null, n.ExpiresAtUtc, n.Recurring, n.Startup);
 
@@ -63,14 +63,18 @@ internal sealed class NotificationsController(NotificationsDbContext db, ICurren
 
     [HttpGet("notifications/unread-count")]
     public async Task<IActionResult> UnreadCount(CancellationToken ct) =>
-        Ok(new { count = await db.UserNotifications.CountAsync(n => n.UserId == user.UserId && n.ReadAtUtc == null, ct) });
+        Ok(new { count = await db.UserNotifications.CountAsync(n => n.UserId == user.UserId && n.ReadAtUtc == null && n.RemovedAtUtc == null, ct) });
 
     [HttpPost("notifications/{id:guid}/read")]
     public async Task<IActionResult> MarkRead(Guid id, CancellationToken ct)
     {
         var n = await db.UserNotifications.SingleOrDefaultAsync(x => x.Id == id && x.UserId == user.UserId, ct);
         if (n is null) return Error.NotFound("notification.not_found", "Notification not found.").ToProblem();
-        n.MarkRead(clock.GetUtcNow().UtcDateTime);
+        var now = clock.GetUtcNow().UtcDateTime;
+        n.MarkRead(now);
+        // Seen: it leaves the inbox, unless it has a (not yet passed) expiry date and does not recur.
+        var content = await db.Notifications.AsNoTracking().SingleAsync(x => x.Id == n.NotificationId, ct);
+        if (content.CanLeaveInboxOnceRead(now)) n.Remove(now);
         await db.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -81,6 +85,9 @@ internal sealed class NotificationsController(NotificationsDbContext db, ICurren
         var now = clock.GetUtcNow().UtcDateTime;
         await db.UserNotifications.Where(n => n.UserId == user.UserId && n.ReadAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAtUtc, (DateTime?)now), ct);
+        await db.UserNotifications.Where(u => u.UserId == user.UserId && u.RemovedAtUtc == null
+                && db.Notifications.Any(n => n.Id == u.NotificationId && (n.Recurring || n.ExpiresAtUtc == null || n.ExpiresAtUtc <= now)))
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.RemovedAtUtc, (DateTime?)now), ct);
         return NoContent();
     }
 }

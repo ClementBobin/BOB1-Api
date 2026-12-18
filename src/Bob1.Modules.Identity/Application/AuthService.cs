@@ -16,12 +16,12 @@ internal sealed record BiometricEnrollResponse(string BiometricToken, Guid Crede
 internal sealed record BiometricLoginRequest(string BiometricToken);
 internal sealed record BiometricDisableRequest(Guid? CredentialId);
 
-internal sealed record UserDto(Guid Id, string Email, string FirstName, string LastName, string[] Roles, Guid? FamilyId);
+internal sealed record UserDto(Guid Id, string Email, string FirstName, string LastName, string[] Roles, Guid? FamilyId, Guid? AvatarMediaId = null);
 internal sealed record AuthResponse(string AccessToken, string RefreshToken, int ExpiresInSeconds, UserDto User);
 
 internal static class UserMapping
 {
-    public static UserDto ToDto(this User u) => new(u.Id, u.Email, u.FirstName, u.LastName, u.Roles.ToNames(), u.FamilyId);
+    public static UserDto ToDto(this User u) => new(u.Id, u.Email, u.FirstName, u.LastName, u.Roles.ToNames(), u.FamilyId, u.AvatarMediaId);
 }
 
 internal sealed class AuthService(IdentityDbContext db, IPasswordHasher<User> hasher, TokenService tokens, TimeProvider clock,

@@ -77,6 +77,7 @@ Club ◄── Identity ◄── Notifications ◄──┐
 | Notifications | FCM device tokens, in-app notification list, push (Firebase), admin broadcast |
 | Ranking | points ledger, scoring rules, leaderboard, penalties |
 | Training | team trainings over a period (weekdays + start time + location), registration by the player, confirmation by the coach, reminders |
+| Media | uploaded pictures, GIFs, videos and PDFs (kept in the database), profile and group pictures, chat attachments |
 | Messaging | direct and group chats, link previews, reactions, polls, read state, real-time (SignalR) and push |
 
 Rules: a module exposes only its `*Module` class; everything else is `internal`. What other modules may use lives in `Bob1.Shared/Contracts/<Module>`.
@@ -104,7 +105,7 @@ Modules never touch each other's tables: they call `Public` interfaces or react 
 
 **Training**: `QUERY /trainings` (body: `teamId`, `from`, `to`, `includeCancelled`, `skip`, `take`), `GET /trainings/{id}`, `POST/DELETE /trainings/{id}/register` (the player asks, status `Pending`; withdraw)
 **Training (coach of the team, or admin)**: `POST /staff/trainings/series` (`teamId`, `title`, `venueId?`, `location?`, `firstDate`, `lastDate`, `days`, `startTime`, `durationMinutes`, `capacity?`, `notes?`; sessions are generated), `POST /staff/trainings/series/{id}/cancel`, `QUERY /staff/trainings/sessions`, `QUERY /staff/trainings/pending`, `GET /staff/trainings/sessions/{id}/registrations`, `POST /staff/trainings/registrations/{id}/confirm | decline`, `PUT /staff/trainings/sessions/{id}`, `POST /staff/trainings/sessions/{id}/cancel`
-**Messaging**: `QUERY /conversations`, `GET /conversations/{id}`, `QUERY /contacts`, `POST /conversations/direct | groups | team/{teamId}`, `PUT /conversations/{id}` (rename), `POST /conversations/{id}/members | leave | read`, `DELETE /conversations/{id}/members/{userId}`, `PUT /conversations/{id}/mute`, `QUERY /conversations/{id}/messages` (body: `beforeUtc`, `afterUtc`, `take`), `POST /conversations/{id}/messages | polls`, `PUT/DELETE /messages/{id}`, `PUT/DELETE /messages/{id}/reaction`, `PUT /messages/{id}/votes`, `POST /messages/{id}/close-poll`
+**Messaging**: `QUERY /conversations`, `GET /conversations/{id}`, `QUERY /contacts`, `POST /conversations/direct | groups | team/{teamId}`, `PUT /conversations/{id}` (rename), `POST /conversations/{id}/members | leave | read`, `DELETE /conversations/{id}/members/{userId}`, `PUT /conversations/{id}/mute`, `QUERY /conversations/{id}/messages` (body: `beforeUtc`, `afterUtc`, `take`), `POST /conversations/{id}/messages | polls`, `PUT/DELETE /messages/{id}`, `POST /messages/{id}/forward` (`conversationIds` and/or `userIds`), `PUT/DELETE /messages/{id}/reaction`, `PUT /messages/{id}/votes`, `POST /messages/{id}/close-poll`
 **Real-time**: SignalR hub `/hubs/chat` (JWT as `?access_token=`). Server → client events: `message` (a full message, new or changed: edit, delete, reaction, vote, link preview) and `conversation` (`{ id }`: created, members or title changed: reload it). Everything is written through REST.
 
 Errors are ProblemDetails with a stable `code` (e.g. `slot.full`, `ride.full`, `match.already_started`, `auth.invalid_credentials`).
@@ -120,6 +121,14 @@ The mobile app registers its FCM token with `POST /me/push-tokens`.
 - Link previews are fetched by the server after the message is sent, through a handler that refuses private addresses (SSRF). 
 - SignalR keeps connections in memory: with several API instances add a Redis backplane (`AddStackExchangeRedis`).
 - New migrations: `dotnet ef migrations add Initial -c TrainingDbContext -p src/Bob1.Modules.Training -s src/Bob1.Api -o Infrastructure/Migrations` (same for `MessagingDbContext` / `src/Bob1.Modules.Messaging`).
+
+## Media, avatars and attachments
+- `POST /media` (multipart field `file`) returns an id; `GET /media/{id}` serves the file (public by design: the id is a random 128-bit value, so images and videos load in the app's image loader and player). Accepted: JPEG, PNG, GIF, WebP (15 MB), MP4, MOV, WebM (60 MB) and any ordinary file such as PDF, Word, Excel, zip, text (20 MB). Pictures, videos and PDFs are identified from their first bytes; other files are typed from their extension (unknown = opaque download), always served as a download with a locked-down CSP. Programs, scripts and web pages (.exe, .apk, .js, .html, .svg…) are refused. The type never comes from the client.
+- Profile picture: `PUT /me/avatar {mediaId}` / `DELETE /me/avatar` (without one the app shows the initials). Group picture: `PUT /conversations/{id}/picture {mediaId|null}` (group admin).
+- A message carries `attachmentIds` (uploaded first) and/or a body; GIFs are pictures. The reverse proxy must allow bodies of about 65 MB on `/api/v1/media`.
+- Teams: `usesApp` (false = no chat group) and a required `coachUserId` (an existing account of any role; the coach's name is taken from it).
+- Notifications leave the inbox once seen, except one with an expiry date that does not recur: it stays until it is seen AND its date has passed. A recurring notification comes back when it is re-sent.
+- New migrations (Media is new; the others changed): `./scripts/migrations-new.sh ChatMediaAndInbox Media Messaging Identity Club Notifications`. Training and Messaging also need their first one if you have not created it yet.
 
 ## Not done yet (TODO)
 - 2FA (TOTP), password reset by email

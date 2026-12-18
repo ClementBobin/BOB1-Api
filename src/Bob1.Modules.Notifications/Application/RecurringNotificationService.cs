@@ -42,7 +42,7 @@ internal sealed class RecurringNotificationService(IServiceScopeFactory scopes, 
             if (claimed == 0) continue;
 
             await db.UserNotifications.Where(u => u.NotificationId == n.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReadAtUtc, (DateTime?)null).SetProperty(u => u.CreatedAtUtc, now), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReadAtUtc, (DateTime?)null).SetProperty(u => u.RemovedAtUtc, (DateTime?)null).SetProperty(u => u.CreatedAtUtc, now), ct);
 
             var userIds = await db.UserNotifications.AsNoTracking().Where(u => u.NotificationId == n.Id)
                 .Select(u => u.UserId).ToListAsync(ct);

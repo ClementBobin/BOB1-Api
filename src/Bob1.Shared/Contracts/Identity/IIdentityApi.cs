@@ -7,6 +7,8 @@ public interface IIdentityApi
     Task<MemberInfo?> GetMemberAsync(Guid userId, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, string>> GetFamilyNamesAsync(IEnumerable<Guid> familyIds, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, string>> GetUserNamesAsync(IEnumerable<Guid> userIds, CancellationToken ct);
+    /// <summary>Profile pictures (media ids) of these users; users without one are absent.</summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> GetAvatarMediaIdsAsync(IEnumerable<Guid> userIds, CancellationToken ct);
     Task<IReadOnlyList<Guid>> GetUserIdsOfFamilyAsync(Guid familyId, CancellationToken ct);
     /// <summary>Users of this division (current season) plus the other members of their families. Null division = every active user.</summary>
     Task<IReadOnlyList<Guid>> GetUserIdsByDivisionAsync(Guid? divisionId, CancellationToken ct);
