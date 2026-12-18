@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.22.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.21.0...v1.22.0) (2026-12-18)
+
+### ✨ Features
+
+* enhance team and coach handling in ClubAdminController and ClubController ([dfe5157](https://github.com/ClementBobin/BOB1-Api/commit/dfe51578131e31d523100fdad519818dc0fa68b5))
+
 ## [1.21.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.20.0...v1.21.0) (2026-12-18)
 
 ### ✨ Features
