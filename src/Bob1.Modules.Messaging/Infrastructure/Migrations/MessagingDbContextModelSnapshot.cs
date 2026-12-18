@@ -52,6 +52,9 @@ namespace Bob1.Modules.Messaging.Infrastructure.Migrations
                     b.Property<Guid?>("LastMessageSenderId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PictureMediaId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uuid");
 
@@ -128,6 +131,9 @@ namespace Bob1.Modules.Messaging.Infrastructure.Migrations
                     b.Property<DateTime?>("EditedAtUtc")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<bool>("IsForwarded")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -144,6 +150,45 @@ namespace Bob1.Modules.Messaging.Infrastructure.Migrations
                     b.HasIndex("ConversationId", "CreatedAtUtc");
 
                     b.ToTable("messages", (string)null);
+                });
+
+            modelBuilder.Entity("Bob1.Modules.Messaging.Domain.MessageAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("MediaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("message_attachments", (string)null);
                 });
 
             modelBuilder.Entity("Bob1.Modules.Messaging.Domain.MessageReaction", b =>
@@ -207,6 +252,9 @@ namespace Bob1.Modules.Messaging.Infrastructure.Migrations
 
                     b.Property<DateTime?>("ClosesAtUtc")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("IsAnonymous")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsClosed")
                         .HasColumnType("boolean");
@@ -291,6 +339,15 @@ namespace Bob1.Modules.Messaging.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Bob1.Modules.Messaging.Domain.MessageAttachment", b =>
+                {
+                    b.HasOne("Bob1.Modules.Messaging.Domain.Message", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Bob1.Modules.Messaging.Domain.MessageReaction", b =>
                 {
                     b.HasOne("Bob1.Modules.Messaging.Domain.Message", null)
@@ -343,6 +400,8 @@ namespace Bob1.Modules.Messaging.Infrastructure.Migrations
 
             modelBuilder.Entity("Bob1.Modules.Messaging.Domain.Message", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Poll");
 
                     b.Navigation("Preview");

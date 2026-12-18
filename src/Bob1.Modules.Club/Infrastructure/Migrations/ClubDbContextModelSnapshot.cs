@@ -96,6 +96,9 @@ namespace Bob1.Modules.Club.Infrastructure.Migrations
                     b.Property<Guid?>("TrainingVenueId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("UsesApp")
+                        .HasColumnType("boolean");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DivisionId");
