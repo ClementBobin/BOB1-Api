@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.21.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.20.0...v1.21.0) (2026-12-18)
+
+### ✨ Features
+
+* migration ([7c91b9b](https://github.com/ClementBobin/BOB1-Api/commit/7c91b9b77d9d376204caa7af5a109581659f3298))
+
 ## [1.20.0](https://github.com/ClementBobin/BOB1-Api/compare/v1.19.0...v1.20.0) (2026-12-18)
 
 ### ✨ Features
