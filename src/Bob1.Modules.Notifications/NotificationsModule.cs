@@ -29,6 +29,7 @@ public sealed class NotificationsModule : IModule
         services.AddScoped<Bob1.Shared.Contracts.Privacy.IPersonalDataContributor, NotificationsPersonalData>();
         services.AddScoped<INotificationsApi, NotificationsApi>();
         services.AddHostedService<RecurringNotificationService>();
+        services.AddHostedService<InboxCleanupService>();
         services.AddScoped<IDomainEventHandler<Bob1.Shared.Contracts.Matches.MatchCreated>, MatchCreatedHandler>();
     }
 

@@ -5,4 +5,9 @@
     <PackageReference Include="FirebaseAdmin" Version="3.*" />
     <ProjectReference Include="..\Bob1.Shared\Bob1.Shared.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Unit tests (tests/Bob1.Tests) exercise the internal domain classes. -->
+    <InternalsVisibleTo Include="Bob1.Tests" />
+  </ItemGroup>
 </Project>

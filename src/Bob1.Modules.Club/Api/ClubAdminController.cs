@@ -104,16 +104,26 @@ internal sealed class ClubAdminController(
 
     // ---- Teams ----
 
+    /// <summary>The coach is required and must be an existing account (any role): no free-typed name. Returns the account's name.</summary>
+    private async Task<Result<string>> ResolveCoachAsync(Guid? coachUserId, CancellationToken ct)
+    {
+        if (coachUserId is not { } id) return Error.Validation("coach.required", "A coach is required: pick someone who already has an account.");
+        var names = await people.GetUserNamesAsync([id], ct);
+        return names.TryGetValue(id, out var name) ? name : Error.NotFound("coach.not_found", "This coach has no account.");
+    }
+
     [HttpPost("teams")]
     public async Task<IActionResult> CreateTeam(TeamRequest r, CancellationToken ct)
     {
         if (Guard.NotBlank(r.Name, "name", 100) is { } err) return err.ToProblem();
         if (!await db.Divisions.AnyAsync(d => d.Id == r.DivisionId, ct))
             return Error.NotFound("division.not_found", "Division not found.").ToProblem();
-        var t = new Team { Name = r.Name.Trim(), DivisionId = r.DivisionId, CoachName = r.CoachName?.Trim(), CoachUserId = r.CoachUserId, LogoUrl = r.LogoUrl?.Trim(), IsActive = r.IsActive, TrainingVenueId = r.TrainingVenueId };
+        var coach = await ResolveCoachAsync(r.CoachUserId, ct);
+        if (!coach.IsSuccess) return coach.Error.ToProblem();
+        var t = new Team { Name = r.Name.Trim(), DivisionId = r.DivisionId, CoachName = coach.Value, CoachUserId = r.CoachUserId, LogoUrl = r.LogoUrl?.Trim(), IsActive = r.IsActive, TrainingVenueId = r.TrainingVenueId, UsesApp = r.UsesApp };
         db.Teams.Add(t);
         await db.SaveChangesAsync(ct);
-        return Created($"/api/v1/teams/{t.Id}", new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId));
+        return Created($"/api/v1/teams/{t.Id}", new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId, t.UsesApp));
     }
 
     [HttpPut("teams/{id:guid}")]
@@ -124,11 +134,14 @@ internal sealed class ClubAdminController(
         if (t is null) return Error.NotFound("team.not_found", "Team not found.").ToProblem();
         if (!await db.Divisions.AnyAsync(d => d.Id == r.DivisionId, ct))
             return Error.NotFound("division.not_found", "Division not found.").ToProblem();
+        var coach = await ResolveCoachAsync(r.CoachUserId, ct);
+        if (!coach.IsSuccess) return coach.Error.ToProblem();
         var (oldCoach, oldVenue, wasActive) = (t.CoachUserId, t.TrainingVenueId, t.IsActive);
         t.Name = r.Name.Trim();
         t.DivisionId = r.DivisionId;
-        t.CoachName = r.CoachName?.Trim();
+        t.CoachName = coach.Value;
         t.CoachUserId = r.CoachUserId;
+        t.UsesApp = r.UsesApp;
         t.LogoUrl = r.LogoUrl?.Trim();
         t.IsActive = r.IsActive;
         t.TrainingVenueId = r.TrainingVenueId;
@@ -158,7 +171,7 @@ internal sealed class ClubAdminController(
                     $"L'équipe {t.Name} a été {(t.IsActive ? "réactivée" : "désactivée")} : vérifiez ses joueurs et ses matchs à venir.",
                     data, actor.IsAuthenticated ? actor.UserId : null, ct);
         });
-        return Ok(new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId));
+        return Ok(new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId, t.UsesApp));
     }
 
     [HttpDelete("teams/{id:guid}")]

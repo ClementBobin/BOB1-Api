@@ -28,7 +28,6 @@ public sealed class MessagingModule : IModule
 
         services.AddScoped<Bob1.Shared.Contracts.Privacy.IPersonalDataContributor, MessagingPersonalData>();
         services.AddScoped<MessageViews>();
-        services.AddScoped<ContactRules>();
         services.AddScoped<ConversationService>();
         services.AddScoped<MessageService>();
     }

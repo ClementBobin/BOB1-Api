@@ -74,8 +74,8 @@ public class MessagingDomainTests
         Assert.Equal("chat.message_deleted", message.Edit("x", Now).Error.Code);
     }
 
-    private static Poll NewPoll(bool multiple, DateTime? closes = null) =>
-        Message.CreatePoll(Guid.NewGuid(), Guid.NewGuid(), "Quel jour ?", ["Mardi", "Jeudi", "Samedi"], multiple, closes, Now).Poll!;
+    private static Poll NewPoll(bool multiple, DateTime? closes = null, bool anonymous = false) =>
+        Message.CreatePoll(Guid.NewGuid(), Guid.NewGuid(), "Quel jour ?", ["Mardi", "Jeudi", "Samedi"], multiple, anonymous, closes, Now).Poll!;
 
     [Fact]
     public void A_single_choice_poll_accepts_one_answer_and_replaces_the_previous_vote()
@@ -102,6 +102,13 @@ public class MessagingDomainTests
         Assert.Equal(2, poll.Votes.Count);
         Assert.True(poll.Vote(user, [], Now).IsSuccess);
         Assert.Empty(poll.Votes);
+    }
+
+    [Fact]
+    public void A_poll_remembers_whether_it_is_anonymous()
+    {
+        Assert.True(NewPoll(multiple: false, anonymous: true).IsAnonymous);
+        Assert.False(NewPoll(multiple: false).IsAnonymous);
     }
 
     [Fact]
@@ -165,4 +172,80 @@ public class MessagingDomainTests
     [InlineData("2606:4700:4700::1111", true)]
     public void Only_public_addresses_are_fetched(string ip, bool expected) =>
         Assert.Equal(expected, SafeConnect.IsPublic(IPAddress.Parse(ip)));
+}
+
+public class MessagingAttachmentTests
+{
+    private static readonly DateTime Now = new(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
+    private static AttachmentInfo Photo(string type = "image/jpeg") => new(Guid.NewGuid(), "Image", type, "photo.jpg", 1234);
+
+    [Fact]
+    public void A_message_can_be_only_a_picture()
+    {
+        var m = Message.Text(Guid.NewGuid(), Guid.NewGuid(), null, null, Now, [Photo()]);
+
+        Assert.Null(m.Body);
+        Assert.Single(m.Attachments);
+        Assert.Equal("📷 Photo", m.PreviewText());
+    }
+
+    [Fact]
+    public void The_preview_text_names_what_was_sent()
+    {
+        Assert.Equal("GIF", Message.Text(Guid.NewGuid(), Guid.NewGuid(), "", null, Now, [Photo("image/gif")]).PreviewText());
+        Assert.Equal("🎥 Vidéo", Message.Text(Guid.NewGuid(), Guid.NewGuid(), null, null, Now, [new AttachmentInfo(Guid.NewGuid(), "Video", "video/mp4", "v.mp4", 9)]).PreviewText());
+        Assert.Equal("📎 plan.pdf", Message.Text(Guid.NewGuid(), Guid.NewGuid(), null, null, Now, [new AttachmentInfo(Guid.NewGuid(), "File", "application/pdf", "plan.pdf", 9)]).PreviewText());
+        Assert.Equal("📎 2 pièces jointes", Message.Text(Guid.NewGuid(), Guid.NewGuid(), null, null, Now, [Photo(), Photo()]).PreviewText());
+        Assert.Equal("Salut", Message.Text(Guid.NewGuid(), Guid.NewGuid(), "Salut", null, Now, [Photo()]).PreviewText());
+    }
+
+    [Fact]
+    public void Attachments_keep_their_order_and_a_deleted_message_drops_them()
+    {
+        var first = Photo();
+        var second = Photo();
+        var m = Message.Text(Guid.NewGuid(), Guid.NewGuid(), "x", null, Now, [first, second]);
+
+        Assert.Equal([first.MediaId, second.MediaId], m.Attachments.OrderBy(a => a.Position).Select(a => a.MediaId).ToList());
+        m.Delete(Now);
+        Assert.Empty(m.Attachments);
+    }
+
+    [Fact]
+    public void Only_groups_have_a_picture()
+    {
+        var admin = Guid.NewGuid();
+        var group = Conversation.CreateGroup("U13", null, admin, [Guid.NewGuid()], Now);
+        var direct = Conversation.CreateDirect(admin, Guid.NewGuid(), Now);
+        var media = Guid.NewGuid();
+
+        Assert.True(group.SetPicture(media).IsSuccess);
+        Assert.Equal(media, group.PictureMediaId);
+        Assert.Equal("chat.not_a_group", direct.SetPicture(media).Error.Code);
+    }
+}
+
+public class MessagingForwardTests
+{
+    private static readonly DateTime Now = new(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void A_forwarded_copy_is_marked_and_keeps_the_words_and_files()
+    {
+        var file = new AttachmentInfo(Guid.NewGuid(), "File", "application/pdf", "plan.pdf", 10);
+        var original = Message.Text(Guid.NewGuid(), Guid.NewGuid(), "Convocation", null, Now, [file]);
+        var me = Guid.NewGuid();
+
+        var copy = Message.Text(Guid.NewGuid(), me, original.Body, null, Now.AddMinutes(5), [file], forwarded: true);
+
+        Assert.True(copy.IsForwarded);
+        Assert.False(original.IsForwarded);
+        Assert.Equal(me, copy.SenderUserId);
+        Assert.Equal("Convocation", copy.Body);
+        Assert.Equal(file.MediaId, Assert.Single(copy.Attachments).MediaId);
+    }
+
+    [Fact]
+    public void A_message_is_not_forwarded_by_default() =>
+        Assert.False(Message.Text(Guid.NewGuid(), Guid.NewGuid(), "x", null, Now).IsForwarded);
 }

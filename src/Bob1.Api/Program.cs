@@ -4,6 +4,7 @@ using Bob1.Modules.Carpool;
 using Bob1.Modules.Club;
 using Bob1.Modules.Identity;
 using Bob1.Modules.Matches;
+using Bob1.Modules.Media;
 using Bob1.Modules.Messaging;
 using Bob1.Modules.Notifications;
 using Bob1.Modules.Participation;
@@ -30,6 +31,7 @@ IModule[] modules =
     new NotificationsModule(),
     new ParticipationModule(),
     new RankingModule(),
+    new MediaModule(),
     new TrainingModule(),
     new MessagingModule()
 ];

@@ -11,25 +11,26 @@ internal sealed record GroupRequest(string Title, Guid[] MemberIds);
 internal sealed record TitleRequest(string Title);
 internal sealed record MembersRequest(Guid[] UserIds);
 internal sealed record MuteRequest(bool Muted);
-internal sealed record TextRequest(string Body, Guid? ReplyToId);
+internal sealed record TextRequest(string? Body, Guid? ReplyToId, Guid[]? AttachmentIds);
+internal sealed record PictureRequest(Guid? MediaId);
+internal sealed record ForwardRequest(Guid[]? ConversationIds, Guid[]? UserIds);
 internal sealed record EditRequest(string Body);
 internal sealed record ReactionRequest(string Emoji);
 internal sealed record VoteRequest(Guid[] OptionIds);
 
-internal sealed record MemberDto(Guid UserId, string Name, bool IsAdmin);
+internal sealed record MemberDto(Guid UserId, string Name, bool IsAdmin, Guid? AvatarMediaId);
 internal sealed record ConversationDto(
-    Guid Id, string Kind, string Title, Guid? TeamId, Guid? OtherUserId, int MemberCount, string? LastMessagePreview, Guid? LastMessageSenderId,
+    Guid Id, string Kind, string Title, Guid? TeamId, Guid? OtherUserId, Guid? PictureMediaId, int MemberCount, string? LastMessagePreview, Guid? LastMessageSenderId,
     DateTime? LastMessageAtUtc, int UnreadCount, bool IsMuted, bool IAmAdmin);
 internal sealed record ConversationDetailDto(ConversationDto Conversation, IReadOnlyList<MemberDto> Members);
-internal sealed record ContactDto(Guid UserId, string Name);
+internal sealed record ContactDto(Guid UserId, string Name, Guid? AvatarMediaId);
 
-/// <summary>Conversations: list, open a direct chat, groups (staff/admin), team groups, members, mute, read.</summary>
+/// <summary>Conversations: list, open a direct chat with anyone, groups (anyone), team groups (coach/admin), members, mute, read.</summary>
 [Route(ApiRoutes.V1 + "/conversations")]
 [Authorize]
 [Tags("Messaging")]
 internal sealed class ConversationsController(
-    MessagingDbContext db, ConversationService service, MessageViews views, ContactRules contactRules, IIdentityApi identity,
-    ICurrentUser user) : ApiControllerBase
+    MessagingDbContext db, ConversationService service, MessageViews views, IIdentityApi identity, ICurrentUser user) : ApiControllerBase
 {
     [HttpQuery]
     public async Task<IActionResult> List([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ConversationQuery? query, CancellationToken ct)
@@ -53,19 +54,20 @@ internal sealed class ConversationsController(
 
         var active = conv.Participants.Where(p => p.LeftAtUtc == null).ToList();
         var names = await identity.GetUserNamesAsync(active.Select(p => p.UserId), ct);
+        var avatars = await identity.GetAvatarMediaIdsAsync(active.Select(p => p.UserId), ct);
         return Ok(new ConversationDetailDto((await ToDtosAsync([conv], ct))[0],
-            active.Select(p => new MemberDto(p.UserId, names.GetValueOrDefault(p.UserId, "?"), p.IsAdmin)).OrderBy(m => m.Name).ToList()));
+            active.Select(p => new MemberDto(p.UserId, names.GetValueOrDefault(p.UserId, "?"), p.IsAdmin, avatars.TryGetValue(p.UserId, out var a) ? a : null))
+                .OrderBy(m => m.Name).ToList()));
     }
 
-    /// <summary>People I can start a chat with (my teams, their coaches and families); for the "new message" picker.</summary>
+    /// <summary>Everybody I can write to: every active user. For the "new message" and "new group" pickers.</summary>
     [HttpQuery("/api/v1/contacts")]
     public async Task<IActionResult> Contacts(CancellationToken ct)
     {
-        var ids = user.IsInRole(Policies.Admin)
-            ? (await identity.GetUserIdsByDivisionAsync(null, ct)).Where(i => i != user.UserId).ToList()
-            : (await contactRules.ContactsAsync(ct)).ToList();
+        var ids = (await identity.GetUserIdsByDivisionAsync(null, ct)).Where(i => i != user.UserId).ToList();
         var names = await identity.GetUserNamesAsync(ids, ct);
-        return Ok(ids.Where(names.ContainsKey).Select(i => new ContactDto(i, names[i])).OrderBy(c => c.Name));
+        var avatars = await identity.GetAvatarMediaIdsAsync(ids, ct);
+        return Ok(ids.Where(names.ContainsKey).Select(i => new ContactDto(i, names[i], avatars.TryGetValue(i, out var a) ? a : null)).OrderBy(c => c.Name));
     }
 
     [HttpPost("direct")]
@@ -92,6 +94,10 @@ internal sealed class ConversationsController(
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Rename(Guid id, TitleRequest r, CancellationToken ct) => Done(await service.RenameAsync(id, r.Title, ct));
+
+    /// <summary>The group's picture: an image uploaded with POST /media (group admin). A null mediaId removes it.</summary>
+    [HttpPut("{id:guid}/picture")]
+    public async Task<IActionResult> Picture(Guid id, PictureRequest r, CancellationToken ct) => Done(await service.SetPictureAsync(id, r.MediaId, ct));
 
     [HttpPost("{id:guid}/members")]
     public async Task<IActionResult> AddMembers(Guid id, MembersRequest r, CancellationToken ct) => Done(await service.AddMembersAsync(id, r.UserIds ?? [], ct));
@@ -120,7 +126,7 @@ internal sealed class ConversationsController(
         if (Dates.ToUtc(query.BeforeUtc) is { } before) q = q.Where(m => m.CreatedAtUtc < before);
         if (Dates.ToUtc(query.AfterUtc) is { } after) q = q.Where(m => m.CreatedAtUtc > after);
         var page = await q.OrderByDescending(m => m.CreatedAtUtc).Take(Paging.Take(query.Take, 50, 200)).ToListAsync(ct);
-        return Ok(await views.ToDtosAsync(page, ct));
+        return Ok(await views.ToDtosAsync(page, user.UserId, ct));
     }
 
     private async Task<IReadOnlyList<ConversationDto>> ToDtosAsync(IReadOnlyList<Conversation> conversations, CancellationToken ct)
@@ -138,12 +144,15 @@ internal sealed class ConversationsController(
         var others = conversations.Where(c => c.Kind == ConversationKind.Direct)
             .ToDictionary(c => c.Id, c => c.Participants.First(p => p.UserId != user.UserId).UserId);
         var names = await identity.GetUserNamesAsync(others.Values, ct);
+        var avatars = await identity.GetAvatarMediaIdsAsync(others.Values, ct);
 
         return conversations.Select(c =>
         {
             var me = c.Participants.Single(p => p.UserId == user.UserId);
             Guid? other = others.TryGetValue(c.Id, out var o) ? o : null;
-            return new ConversationDto(c.Id, c.Kind.ToString(), other is { } u ? names.GetValueOrDefault(u, "?") : c.Title ?? "", c.TeamId, other,
+            // A direct chat shows the other person's picture, a group its own picture.
+            Guid? picture = other is { } o2 ? (avatars.TryGetValue(o2, out var av) ? (Guid?)av : null) : c.PictureMediaId;
+            return new ConversationDto(c.Id, c.Kind.ToString(), other is { } u ? names.GetValueOrDefault(u, "?") : c.Title ?? "", c.TeamId, other, picture,
                 c.Participants.Count(p => p.LeftAtUtc == null), c.LastMessagePreview, c.LastMessageSenderId, c.LastMessageAtUtc,
                 unread.GetValueOrDefault(c.Id), me.IsMuted, me.IsAdmin);
         }).ToList();
@@ -160,7 +169,7 @@ internal sealed class MessagesController(MessageService service) : ApiController
     [HttpPost(ApiRoutes.V1 + "/conversations/{conversationId:guid}/messages")]
     public async Task<IActionResult> Send(Guid conversationId, TextRequest r, CancellationToken ct)
     {
-        var result = await service.SendTextAsync(conversationId, r.Body, r.ReplyToId, ct);
+        var result = await service.SendTextAsync(conversationId, r.Body, r.ReplyToId, r.AttachmentIds, ct);
         return result.IsSuccess ? Created($"/api/v1/messages/{result.Value.Id}", result.Value) : result.Error.ToProblem();
     }
 
@@ -173,6 +182,14 @@ internal sealed class MessagesController(MessageService service) : ApiController
 
     [HttpPut(ApiRoutes.V1 + "/messages/{id:guid}")]
     public async Task<IActionResult> Edit(Guid id, EditRequest r, CancellationToken ct) => Done(await service.EditAsync(id, r.Body, ct));
+
+    /// <summary>Sends a copy of the message to conversations (<c>conversationIds</c>) and/or to people (<c>userIds</c>, a direct chat is opened).</summary>
+    [HttpPost(ApiRoutes.V1 + "/messages/{id:guid}/forward")]
+    public async Task<IActionResult> Forward(Guid id, ForwardRequest r, CancellationToken ct)
+    {
+        var result = await service.ForwardAsync(id, r.ConversationIds, r.UserIds, ct);
+        return result.IsSuccess ? Ok(new { sent = result.Value }) : result.Error.ToProblem();
+    }
 
     [HttpDelete(ApiRoutes.V1 + "/messages/{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct) => Done(await service.DeleteAsync(id, ct));

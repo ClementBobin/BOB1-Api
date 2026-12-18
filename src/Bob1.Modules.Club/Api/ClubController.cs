@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Bob1.Modules.Club.Api;
 
 internal sealed record DivisionDto(Guid Id, string Name, string Category, string Gender, bool IsActive);
-internal sealed record TeamDto(Guid Id, string Name, Guid DivisionId, string? CoachName, Guid? CoachUserId, string? LogoUrl, bool IsActive, Guid? TrainingVenueId);
+internal sealed record TeamDto(Guid Id, string Name, Guid DivisionId, string? CoachName, Guid? CoachUserId, string? LogoUrl, bool IsActive, Guid? TrainingVenueId, bool UsesApp);
 internal sealed record SeasonDto(string Label, DateOnly StartsOn, DateOnly EndsOn, bool IsCurrent);
 internal sealed record VenueDto(Guid Id, string Name, string? Address, string? City, string? PostalCode);
 
@@ -13,7 +13,8 @@ internal sealed record TeamQuery(string? Search, Guid? DivisionId, bool? IsActiv
 internal sealed record VenueQuery(string? Search, int? Skip, int? Take);
 
 internal sealed record DivisionRequest(string Name, string Category, string Gender, bool IsActive);
-internal sealed record TeamRequest(string Name, Guid DivisionId, string? CoachName, Guid? CoachUserId, string? LogoUrl, bool IsActive, Guid? TrainingVenueId);
+/// <summary>CoachUserId is required (an existing account); the coach's name is taken from it. UsesApp defaults to true.</summary>
+internal sealed record TeamRequest(string Name, Guid DivisionId, Guid? CoachUserId, string? LogoUrl, bool IsActive, Guid? TrainingVenueId, bool UsesApp = true);
 internal sealed record VenueRequest(string Name, string? Address, string? City, string? PostalCode);
 
 /// <summary>Read access to reference data (any authenticated user).</summary>
@@ -58,7 +59,7 @@ internal sealed class ClubController(ClubDbContext db, TimeProvider clock) : Api
             q = q.Where(t => t.Name.ToLower().Contains(s) || (t.CoachName != null && t.CoachName.ToLower().Contains(s)));
 
         var total = await q.CountAsync(ct);
-        var items = await q.OrderBy(t => t.Name).Skip(Paging.Skip(r.Skip)).Take(Paging.Take(r.Take)).Select(t => new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId)).ToListAsync(ct);
+        var items = await q.OrderBy(t => t.Name).Skip(Paging.Skip(r.Skip)).Take(Paging.Take(r.Take)).Select(t => new TeamDto(t.Id, t.Name, t.DivisionId, t.CoachName, t.CoachUserId, t.LogoUrl, t.IsActive, t.TrainingVenueId, t.UsesApp)).ToListAsync(ct);
         return Ok(new PagedResult<TeamDto>(total, items));
     }
 

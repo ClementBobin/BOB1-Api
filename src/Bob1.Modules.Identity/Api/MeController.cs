@@ -6,6 +6,7 @@ namespace Bob1.Modules.Identity.Api;
 
 internal sealed record UpdateProfileRequest(string FirstName, string LastName);
 internal sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+internal sealed record AvatarRequest(Guid MediaId);
 
 [Route(ApiRoutes.V1 + "/me")]
 [Authorize]
@@ -29,6 +30,35 @@ internal sealed class MeController(IdentityDbContext db, IPasswordHasher<Domain.
         if (u is null) return Error.NotFound("user.not_found", "User not found.").ToProblem();
         u.SetName(r.FirstName.Trim(), r.LastName.Trim());
         await db.SaveChangesAsync(ct);
+        return Ok(u.ToDto());
+    }
+
+    /// <summary>Sets my profile picture to a picture I uploaded (POST /media). Without one the app shows my initials.</summary>
+    [HttpPut("avatar")]
+    public async Task<IActionResult> SetAvatar(AvatarRequest r, [FromServices] Bob1.Shared.Contracts.Media.IMediaApi media, CancellationToken ct)
+    {
+        var info = (await media.GetInfoAsync([r.MediaId], ct)).GetValueOrDefault(r.MediaId);
+        if (info is null || info.OwnerUserId != user.UserId || info.Kind != "Image")
+            return Error.Validation("avatar.invalid", "The profile picture must be a picture you uploaded.").ToProblem();
+        var u = await db.Users.SingleOrDefaultAsync(x => x.Id == user.UserId, ct);
+        if (u is null) return Error.NotFound("user.not_found", "User not found.").ToProblem();
+
+        var previous = u.AvatarMediaId;
+        u.SetAvatar(r.MediaId);
+        await db.SaveChangesAsync(ct);
+        if (previous is { } old && old != r.MediaId) await media.DeleteAsync([old], ct);
+        return Ok(u.ToDto());
+    }
+
+    [HttpDelete("avatar")]
+    public async Task<IActionResult> RemoveAvatar([FromServices] Bob1.Shared.Contracts.Media.IMediaApi media, CancellationToken ct)
+    {
+        var u = await db.Users.SingleOrDefaultAsync(x => x.Id == user.UserId, ct);
+        if (u is null) return Error.NotFound("user.not_found", "User not found.").ToProblem();
+        var previous = u.AvatarMediaId;
+        u.SetAvatar(null);
+        await db.SaveChangesAsync(ct);
+        if (previous is { } old) await media.DeleteAsync([old], ct);
         return Ok(u.ToDto());
     }
 

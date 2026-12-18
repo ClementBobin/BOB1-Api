@@ -51,6 +51,14 @@ internal sealed class IdentityApi(IdentityDbContext db, MembershipService member
         return users.ToDictionary(u => u.Id, u => $"{u.FirstName} {u.LastName}".Trim());
     }
 
+    public async Task<IReadOnlyDictionary<Guid, Guid>> GetAvatarMediaIdsAsync(IEnumerable<Guid> userIds, CancellationToken ct)
+    {
+        var ids = userIds.Distinct().ToList();
+        var rows = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.AvatarMediaId != null)
+            .Select(u => new { u.Id, Media = u.AvatarMediaId!.Value }).ToListAsync(ct);
+        return rows.ToDictionary(r => r.Id, r => r.Media);
+    }
+
     public async Task<IReadOnlyList<Guid>> GetUserIdsByRoleAsync(string role, CancellationToken ct)
     {
         if (!Enum.TryParse<UserRoles>(role, ignoreCase: true, out var flag) || flag == UserRoles.None) return [];

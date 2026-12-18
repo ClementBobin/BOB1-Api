@@ -37,7 +37,7 @@ internal sealed class PreviewWorker(PreviewQueue queue, IServiceScopeFactory sco
                 var members = await db.Participants.AsNoTracking()
                     .Where(p => p.ConversationId == message.ConversationId && p.LeftAtUtc == null).Select(p => p.UserId).ToListAsync(stoppingToken);
                 await scope.ServiceProvider.GetRequiredService<ChatPublisher>()
-                    .PublishAsync(members, "message", await views.ToDtoAsync(message, stoppingToken), stoppingToken);
+                    .PublishAsync(members, "message", await views.ToDtoAsync(message, null, stoppingToken), stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning(ex, "Link preview job failed"); }
         }

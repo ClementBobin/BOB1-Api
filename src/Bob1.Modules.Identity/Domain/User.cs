@@ -33,6 +33,8 @@ internal sealed class User
     public bool IsActive { get; private set; } = true;
     public bool SuspendedFromParticipation { get; private set; } = false;
     public DateTime CreatedAtUtc { get; private set; }
+    /// <summary>Profile picture (a file of the Media module); null = the app shows the initials.</summary>
+    public Guid? AvatarMediaId { get; private set; }
 
     public string DisplayName => $"{FirstName} {LastName}".Trim();
 
@@ -47,6 +49,7 @@ internal sealed class User
     public void SetFamilyId(Guid? familyId) => FamilyId = familyId;
     public void SetRoles(UserRoles roles) => Roles = roles;
     public void SetActive(bool active) => IsActive = active;
+    public void SetAvatar(Guid? mediaId) => AvatarMediaId = mediaId;
     public void SetSuspendedFromParticipation(bool suspended) => SuspendedFromParticipation = suspended;
 }
 
